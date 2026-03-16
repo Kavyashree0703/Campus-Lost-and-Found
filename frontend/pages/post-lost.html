@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Report Lost Item — Campus Lost & Found</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="navbar"></div>
+  <div class="container" style="max-width:760px;padding:60px 24px">
+    <div style="margin-bottom:36px">
+      <div style="font-size:0.75rem;letter-spacing:2px;text-transform:uppercase;color:var(--lost);font-weight:600;margin-bottom:10px">🔴 LOST ITEM</div>
+      <h1>Report a Lost Item</h1>
+      <p style="color:var(--text-secondary);margin-top:8px">Provide as much detail as possible to help others identify your item</p>
+    </div>
+    <div class="card" style="padding:32px">
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Item Name <span>*</span></label>
+          <input type="text" id="title" class="form-input" placeholder="e.g. Blue iPhone 14, Black Backpack">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Category <span>*</span></label>
+          <select id="category" class="form-select">
+            <option value="">Select category...</option>
+            <option>Electronics</option><option>Clothing</option><option>Accessories</option>
+            <option>Books/Stationery</option><option>ID/Cards</option><option>Keys</option>
+            <option>Bag/Backpack</option><option>Sports Equipment</option><option>Jewelry</option><option>Other</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Description <span>*</span></label>
+        <textarea id="description" class="form-textarea" rows="4" placeholder="Describe color, size, markings, serial number..."></textarea>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Last Seen Location <span>*</span></label>
+          <input type="text" id="location" class="form-input" placeholder="e.g. Library 2nd Floor">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Date Lost <span>*</span></label>
+          <input type="date" id="date" class="form-input">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Color</label>
+          <input type="text" id="color" class="form-input" placeholder="e.g. Black, Red and White">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Brand</label>
+          <input type="text" id="brand" class="form-input" placeholder="e.g. Apple, Nike">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Reward (optional)</label>
+        <input type="text" id="reward" class="form-input" placeholder="e.g. $20 reward">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Photos (up to 5)</label>
+        <div class="upload-zone" id="uploadZone" onclick="document.getElementById('imageInput').click()"
+             ondragover="e=>{e.preventDefault();document.getElementById('uploadZone').classList.add('drag-over')}"
+             ondrop="handleDrop(event)" ondragleave="document.getElementById('uploadZone').classList.remove('drag-over')">
+          <div class="upload-icon">📸</div>
+          <p>Click to upload or <span>drag & drop</span></p>
+        </div>
+        <input type="file" id="imageInput" multiple accept="image/*" style="display:none" onchange="previewImages(event)">
+        <div class="upload-previews" id="previews"></div>
+      </div>
+      <div style="display:flex;gap:12px;margin-top:8px">
+        <a href="index.html" class="btn btn-secondary">← Cancel</a>
+        <button class="btn btn-danger btn-lg" id="submitBtn" onclick="submitItem()" style="flex:1">🔴 Submit Lost Report</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../js/app.js"></script>
+  <script>
+    Auth.requireAuth();
+    document.getElementById('date').valueAsDate = new Date();
+    let selectedFiles = [];
+
+    function handleDrop(e) {
+      e.preventDefault();
+      document.getElementById('uploadZone').classList.remove('drag-over');
+      addFiles(Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/')));
+    }
+    function previewImages(e) { addFiles(Array.from(e.target.files)); }
+    function addFiles(files) {
+      selectedFiles = [...selectedFiles, ...files.slice(0, 5 - selectedFiles.length)];
+      renderPreviews();
+    }
+    function renderPreviews() {
+      const c = document.getElementById('previews'); c.innerHTML = '';
+      selectedFiles.forEach((file, i) => {
+        const wrap = document.createElement('div'); wrap.className = 'preview-wrapper';
+        wrap.innerHTML = `<img src="${URL.createObjectURL(file)}" class="preview-img"><button class="preview-remove" onclick="removeFile(${i})">✕</button>`;
+        c.appendChild(wrap);
+      });
+    }
+    function removeFile(idx) { selectedFiles.splice(idx, 1); renderPreviews(); }
+
+    async function submitItem() {
+      const title = document.getElementById('title').value.trim();
+      const category = document.getElementById('category').value;
+      const description = document.getElementById('description').value.trim();
+      const location = document.getElementById('location').value.trim();
+      const date = document.getElementById('date').value;
+      if (!title) return Toast.error('Please enter item name');
+      if (!category) return Toast.error('Please select a category');
+      if (!description) return Toast.error('Please add a description');
+      if (!location) return Toast.error('Please enter last seen location');
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = true; btn.textContent = '⏳ Submitting...';
+      const formData = new FormData();
+      formData.append('type', 'lost');
+      formData.append('title', title);
+      formData.append('category', category);
+      formData.append('description', description);
+      formData.append('location', location);
+      formData.append('date', date);
+      formData.append('color', document.getElementById('color').value.trim());
+      formData.append('brand', document.getElementById('brand').value.trim());
+      formData.append('reward', document.getElementById('reward').value.trim());
+      selectedFiles.forEach(file => formData.append('images', file));
+      try {
+        const res = await api.post('/items', formData, true);
+        Toast.success('Lost item reported successfully!');
+        setTimeout(() => window.location.href = 'view-items.html', 1000);
+      } catch(err) {
+        Toast.error(err.message);
+        btn.disabled = false; btn.textContent = '🔴 Submit Lost Report';
+      }
+    }
+  </script>
+</body>
+</html>

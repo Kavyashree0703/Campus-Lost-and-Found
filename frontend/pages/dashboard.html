@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard — Campus Lost & Found</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="navbar"></div>
+  <div class="container" style="padding:40px 24px">
+    <div id="dashboardContent">
+      <div class="loader"><div class="spinner"></div></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="messagesModal">
+    <div class="modal" style="max-width:560px">
+      <div class="modal-header">
+        <h3>📬 My Messages</h3>
+        <button class="modal-close" onclick="Modal.close('messagesModal')">✕</button>
+      </div>
+      <div class="modal-body" id="messagesBody"></div>
+    </div>
+  </div>
+
+  <script src="../js/app.js"></script>
+  <script>
+    Auth.requireAuth();
+    const user = Auth.getUser();
+
+    async function loadDashboard() {
+      try {
+        const res = await api.get('/users/dashboard');
+        const { stats, lostItems, foundItems, resolvedItems } = res.data;
+        document.getElementById('dashboardContent').innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:28px;flex-wrap:wrap;gap:16px">
+            <div>
+              <div style="font-size:0.75rem;letter-spacing:2px;text-transform:uppercase;color:var(--accent);font-weight:600;margin-bottom:8px">DASHBOARD</div>
+              <h1 style="font-size:1.8rem">Welcome, ${user.name.split(' ')[0]} 👋</h1>
+              <div style="color:var(--text-muted);font-size:0.875rem;margin-top:4px">${user.email}</div>
+            </div>
+            <div style="display:flex;gap:10px">
+              <a href="post-lost.html" class="btn btn-danger btn-sm">🔴 Report Lost</a>
+              <a href="post-found.html" class="btn btn-success btn-sm">🟢 Report Found</a>
+            </div>
+          </div>
+
+          <div class="stat-cards">
+            <div class="stat-card">
+              <div class="num" style="color:var(--lost)">${stats.totalLost}</div>
+              <div style="font-size:0.8rem;color:var(--text-muted)">Lost Reports</div>
+            </div>
+            <div class="stat-card">
+              <div class="num" style="color:var(--found)">${stats.totalFound}</div>
+              <div style="font-size:0.8rem;color:var(--text-muted)">Found Reports</div>
+            </div>
+            <div class="stat-card">
+              <div class="num" style="color:var(--accent)">${stats.totalResolved}</div>
+              <div style="font-size:0.8rem;color:var(--text-muted)">Resolved</div>
+            </div>
+            <div class="stat-card" onclick="showMessages()" style="cursor:pointer">
+              <div class="num">${stats.unreadMessages}</div>
+              <div style="font-size:0.8rem;color:var(--text-muted)">Messages ${stats.unreadMessages > 0 ? '🔔' : ''}</div>
+            </div>
+          </div>
+
+          <div class="tabs">
+            <button class="tab-btn active" onclick="switchTab('lost',event)">Lost Items (${lostItems.length})</button>
+            <button class="tab-btn" onclick="switchTab('found',event)">Found Items (${foundItems.length})</button>
+            <button class="tab-btn" onclick="switchTab('resolved',event)">Resolved (${resolvedItems.length})</button>
+            <button class="tab-btn" onclick="switchTab('profile',event)">My Profile</button>
+          </div>
+
+          <div class="tab-content active" id="tab-lost">${renderTable(lostItems, 'lost')}</div>
+          <div class="tab-content" id="tab-found">${renderTable(foundItems, 'found')}</div>
+          <div class="tab-content" id="tab-resolved">${renderTable(resolvedItems, 'resolved')}</div>
+          <div class="tab-content" id="tab-profile">${renderProfile()}</div>
+        `;
+      } catch(e) {
+        document.getElementById('dashboardContent').innerHTML = '<div class="empty-state"><div class="empty-icon">⚠️</div><p>Failed to load. Please refresh.</p></div>';
+      }
+    }
+
+    function renderTable(items, type) {
+      if (!items.length) return `
+        <div class="empty-state">
+          <div class="empty-icon">${type==='lost'?'🔴':type==='found'?'🟢':'✅'}</div>
+          <p>No ${type} items yet.</p>
+          ${type==='lost'?`<a href="post-lost.html" class="btn btn-danger" style="margin-top:16px">Report Lost Item</a>`:''}
+          ${type==='found'?`<a href="post-found.html" class="btn btn-success" style="margin-top:16px">Report Found Item</a>`:''}
+        </div>`;
+      return `<div style="overflow-x:auto">
+        <table style="width:100%;border-collapse:collapse;font-size:0.875rem">
+          <thead>
+            <tr style="border-bottom:2px solid var(--border)">
+              <th style="text-align:left;padding:12px 8px;color:var(--text-muted);font-weight:500">Item</th>
+              <th style="text-align:left;padding:12px 8px;color:var(--text-muted);font-weight:500">Category</th>
+              <th style="text-align:left;padding:12px 8px;color:var(--text-muted);font-weight:500">Location</th>
+              <th style="text-align:left;padding:12px 8px;color:var(--text-muted);font-weight:500">Posted</th>
+              <th style="text-align:right;padding:12px 8px;color:var(--text-muted);font-weight:500">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${items.map(item => `
+              <tr style="border-bottom:1px solid var(--border)">
+                <td style="padding:14px 8px">
+                  <div style="font-weight:600">${item.title}</div>
+                  <div style="color:var(--text-muted);font-size:0.8rem">${item.description.slice(0,50)}...</div>
+                </td>
+                <td style="padding:14px 8px;color:var(--text-secondary)">${categoryIcon(item.category)} ${item.category}</td>
+                <td style="padding:14px 8px;color:var(--text-secondary)">📍 ${item.location}</td>
+                <td style="padding:14px 8px;color:var(--text-muted)">${timeAgo(item.createdAt)}</td>
+                <td style="padding:14px 8px;text-align:right">
+                  <div style="display:flex;gap:6px;justify-content:flex-end">
+                    ${item.status==='active'?`<button class="btn btn-success btn-sm" onclick="resolveItem('${item._id}')">✅ Resolve</button><button class="btn btn-danger btn-sm" onclick="deleteItem('${item._id}')">🗑️</button>`:''}
+                    <a href="view-items.html?match=${item._id}" class="btn btn-ghost btn-sm">🔍</a>
+                  </div>
+                </td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
+    }
+
+    function renderProfile() {
+      return `
+        <div class="card" style="padding:28px;max-width:560px">
+          <h3 style="margin-bottom:20px">Profile Information</h3>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Full Name</label>
+              <input type="text" id="profileName" class="form-input" value="${user.name||''}">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Student ID</label>
+              <input type="text" class="form-input" value="${user.studentId||''}" disabled style="opacity:0.6">
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Email</label>
+            <input type="email" class="form-input" value="${user.email||''}" disabled style="opacity:0.6">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Phone</label>
+              <input type="tel" id="profilePhone" class="form-input" value="${user.phone||''}">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Department</label>
+              <input type="text" id="profileDept" class="form-input" value="${user.department||''}">
+            </div>
+          </div>
+          <button class="btn btn-primary" onclick="updateProfile()">Save Changes</button>
+        </div>
+        <div class="card" style="padding:28px;max-width:560px;margin-top:20px">
+          <h3 style="margin-bottom:20px">Change Password</h3>
+          <div class="form-group">
+            <label class="form-label">Current Password</label>
+            <input type="password" id="currentPass" class="form-input" placeholder="Current password">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">New Password</label>
+              <input type="password" id="newPass" class="form-input" placeholder="Min. 6 characters">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Confirm New</label>
+              <input type="password" id="confirmPass" class="form-input" placeholder="Repeat new password">
+            </div>
+          </div>
+          <button class="btn btn-secondary" onclick="changePassword()">Update Password</button>
+        </div>`;
+    }
+
+    function switchTab(name, e) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      e.target.classList.add('active');
+      document.getElementById(`tab-${name}`)?.classList.add('active');
+    }
+
+    async function resolveItem(id) {
+      if (!confirm('Mark as resolved?')) return;
+      try { await api.patch(`/items/${id}/status`, { status: 'resolved' }); Toast.success('Resolved!'); loadDashboard(); }
+      catch(e) { Toast.error(e.message); }
+    }
+
+    async function deleteItem(id) {
+      if (!confirm('Delete this item? Cannot be undone.')) return;
+      try { await api.delete(`/items/${id}`); Toast.success('Deleted'); loadDashboard(); }
+      catch(e) { Toast.error(e.message); }
+    }
+
+    async function showMessages() {
+      const body = document.getElementById('messagesBody');
+      body.innerHTML = '<div class="loader"><div class="spinner"></div></div>';
+      Modal.open('messagesModal');
+      try {
+        const res = await api.get('/users/messages');
+        if (!res.data.length) { body.innerHTML = '<div class="empty-state"><div class="empty-icon">💬</div><p>No messages yet.</p></div>'; return; }
+        body.innerHTML = res.data.map(msg => `
+          <div class="card" style="padding:16px;margin-bottom:12px">
+            <div style="display:flex;justify-content:space-between;margin-bottom:10px">
+              <span style="font-weight:600">${msg.sender?.name||'Unknown'}</span>
+              <span style="font-size:0.75rem;color:var(--text-muted)">${timeAgo(msg.createdAt)}</span>
+            </div>
+            <div style="background:var(--bg-secondary);padding:12px;border-radius:8px;font-size:0.875rem;color:var(--text-secondary)">${msg.message}</div>
+            <div style="font-size:0.8rem;color:var(--text-muted);margin-top:8px">Re: <span style="color:var(--accent)">${msg.item?.title||'Unknown item'}</span></div>
+          </div>`).join('');
+      } catch(e) { body.innerHTML = '<div class="empty-state"><div class="empty-icon">⚠️</div><p>Error loading messages</p></div>'; }
+    }
+
+    async function updateProfile() {
+      const name = document.getElementById('profileName').value.trim();
+      const phone = document.getElementById('profilePhone').value.trim();
+      const department = document.getElementById('profileDept').value.trim();
+      try {
+        const res = await api.put('/auth/profile', { name, phone, department });
+        Auth.setSession(Auth.getToken(), res.user);
+        Toast.success('Profile updated!');
+      } catch(e) { Toast.error(e.message); }
+    }
+
+    async function changePassword() {
+      const currentPassword = document.getElementById('currentPass').value;
+      const newPassword = document.getElementById('newPass').value;
+      const confirm = document.getElementById('confirmPass').value;
+      if (!currentPassword || !newPassword) return Toast.error('Fill all fields');
+      if (newPassword !== confirm) return Toast.error('Passwords do not match');
+      try {
+        await api.put('/auth/change-password', { currentPassword, newPassword });
+        Toast.success('Password changed!');
+        document.getElementById('currentPass').value = '';
+        document.getElementById('newPass').value = '';
+        document.getElementById('confirmPass').value = '';
+      } catch(e) { Toast.error(e.message); }
+    }
+
+    loadDashboard();
+  </script>
+</body>
+</html>
+```
+
+---
+
+That's all 8 frontend files. Once your server is running with `npm run dev`, open your browser and go to:
+```
+http://localhost:5000/pages/index.html

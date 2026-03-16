@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login — Campus Lost & Found</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<div class="auth-wrap">
+  <div class="auth-left">
+    <div style="position:relative;z-index:1;max-width:420px;text-align:center">
+      <div style="font-size:4rem;margin-bottom:24px">🔍</div>
+      <h2 style="font-family:'Playfair Display',serif;font-size:2rem;margin-bottom:16px">Campus Lost & Found</h2>
+      <p style="color:var(--text-secondary);line-height:1.7">Helping students reconnect with their lost belongings. Join thousands of students using our platform.</p>
+    </div>
+  </div>
+  <div class="auth-right">
+    <div style="text-align:center;margin-bottom:32px">
+      <a href="index.html" class="nav-logo" style="justify-content:center">
+        <div class="logo-icon">🔍</div> Campus L&F
+      </a>
+    </div>
+    <div style="display:flex;background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:4px;margin-bottom:28px">
+      <button class="btn btn-primary" id="tabLogin" style="flex:1;border-radius:7px" onclick="showLogin()">Login</button>
+      <button class="btn btn-ghost" id="tabRegister" style="flex:1;border-radius:7px" onclick="showRegister()">Register</button>
+    </div>
+
+    <div id="loginForm">
+      <div class="auth-form-header"><h2>Welcome back</h2><p>Enter your credentials to continue</p></div>
+      <div class="form-group">
+        <label class="form-label">Email Address</label>
+        <input type="email" id="loginEmail" class="form-input" placeholder="your@university.edu">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input type="password" id="loginPassword" class="form-input" placeholder="Your password">
+      </div>
+      <button class="btn btn-primary btn-block btn-lg" id="loginBtn" onclick="login()">Sign In →</button>
+      <div class="auth-switch">No account? <a href="#" onclick="showRegister()">Register here</a></div>
+    </div>
+
+    <div id="registerForm" style="display:none">
+      <div class="auth-form-header"><h2>Create account</h2><p>Join your campus community</p></div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Full Name <span>*</span></label>
+          <input type="text" id="regName" class="form-input" placeholder="John Doe">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Student ID <span>*</span></label>
+          <input type="text" id="regStudentId" class="form-input" placeholder="STU123456">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Email <span>*</span></label>
+        <input type="email" id="regEmail" class="form-input" placeholder="your@university.edu">
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Phone</label>
+          <input type="tel" id="regPhone" class="form-input" placeholder="+1 234 567 8900">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Department</label>
+          <input type="text" id="regDept" class="form-input" placeholder="Computer Science">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Password <span>*</span></label>
+          <input type="password" id="regPassword" class="form-input" placeholder="Min. 6 characters">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Confirm Password <span>*</span></label>
+          <input type="password" id="regConfirm" class="form-input" placeholder="Repeat password">
+        </div>
+      </div>
+      <button class="btn btn-primary btn-block btn-lg" id="regBtn" onclick="register()">Create Account →</button>
+      <div class="auth-switch">Have an account? <a href="#" onclick="showLogin()">Login here</a></div>
+    </div>
+  </div>
+</div>
+
+<script src="../js/app.js"></script>
+<script>
+  if (Auth.isLoggedIn()) window.location.href = 'dashboard.html';
+
+  function showLogin() {
+    document.getElementById('loginForm').style.display = 'block';
+    document.getElementById('registerForm').style.display = 'none';
+    document.getElementById('tabLogin').className = 'btn btn-primary';
+    document.getElementById('tabRegister').className = 'btn btn-ghost';
+  }
+  function showRegister() {
+    document.getElementById('loginForm').style.display = 'none';
+    document.getElementById('registerForm').style.display = 'block';
+    document.getElementById('tabRegister').className = 'btn btn-primary';
+    document.getElementById('tabLogin').className = 'btn btn-ghost';
+  }
+
+  async function login() {
+    const email = document.getElementById('loginEmail').value.trim();
+    const password = document.getElementById('loginPassword').value;
+    if (!email || !password) return Toast.error('Please fill in all fields');
+    const btn = document.getElementById('loginBtn');
+    btn.disabled = true; btn.textContent = 'Signing in...';
+    try {
+      const res = await api.post('/auth/login', { email, password });
+      Auth.setSession(res.token, res.user);
+      Toast.success('Welcome back, ' + res.user.name + '!');
+      setTimeout(() => window.location.href = 'dashboard.html', 800);
+    } catch(err) {
+      Toast.error(err.message);
+      btn.disabled = false; btn.textContent = 'Sign In →';
+    }
+  }
+
+  async function register() {
+    const name = document.getElementById('regName').value.trim();
+    const studentId = document.getElementById('regStudentId').value.trim();
+    const email = document.getElementById('regEmail').value.trim();
+    const password = document.getElementById('regPassword').value;
+    const confirm = document.getElementById('regConfirm').value;
+    const phone = document.getElementById('regPhone').value.trim();
+    const department = document.getElementById('regDept').value.trim();
+    if (!name || !studentId || !email || !password) return Toast.error('Fill all required fields');
+    if (password.length < 6) return Toast.error('Password must be at least 6 characters');
+    if (password !== confirm) return Toast.error('Passwords do not match');
+    const btn = document.getElementById('regBtn');
+    btn.disabled = true; btn.textContent = 'Creating account...';
+    try {
+      const res = await api.post('/auth/register', { name, studentId, email, password, phone, department });
+      Auth.setSession(res.token, res.user);
+      Toast.success('Welcome, ' + res.user.name + '!');
+      setTimeout(() => window.location.href = 'dashboard.html', 800);
+    } catch(err) {
+      Toast.error(err.message);
+      btn.disabled = false; btn.textContent = 'Create Account →';
+    }
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      if (document.getElementById('loginForm').style.display !== 'none') login();
+      else register();
+    }
+  });
+</script>
+</body>
+</html>

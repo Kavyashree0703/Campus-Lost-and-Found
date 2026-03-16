@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Browse Items — Campus Lost & Found</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="navbar"></div>
+  <div class="container" style="padding:40px 24px">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:28px;flex-wrap:wrap;gap:16px">
+      <h1 style="font-size:2rem">Browse Items</h1>
+      <div style="display:flex;gap:10px">
+        <a href="post-lost.html" class="btn btn-danger btn-sm">🔴 Report Lost</a>
+        <a href="post-found.html" class="btn btn-success btn-sm">🟢 Report Found</a>
+      </div>
+    </div>
+
+    <div class="search-bar" style="margin-bottom:28px">
+      <div class="form-group" style="flex:2;min-width:200px;margin:0">
+        <label class="form-label">Search</label>
+        <input type="text" id="searchInput" class="form-input" placeholder="Search keyword, location...">
+      </div>
+      <div class="form-group" style="margin:0">
+        <label class="form-label">Type</label>
+        <select id="typeFilter" class="form-select">
+          <option value="">All Types</option>
+          <option value="lost">Lost</option>
+          <option value="found">Found</option>
+        </select>
+      </div>
+      <div class="form-group" style="margin:0">
+        <label class="form-label">Category</label>
+        <select id="categoryFilter" class="form-select">
+          <option value="">All Categories</option>
+          <option>Electronics</option><option>Clothing</option><option>Accessories</option>
+          <option>Books/Stationery</option><option>ID/Cards</option><option>Keys</option>
+          <option>Bag/Backpack</option><option>Sports Equipment</option><option>Jewelry</option><option>Other</option>
+        </select>
+      </div>
+      <button class="btn btn-primary" onclick="loadItems(1)">Search</button>
+      <button class="btn btn-ghost" onclick="resetFilters()">Reset</button>
+    </div>
+
+    <div id="resultsInfo" style="font-size:0.875rem;color:var(--text-muted);margin-bottom:20px">Loading...</div>
+    <div id="itemsContainer" class="items-grid"></div>
+    <div id="pagination" style="display:flex;justify-content:center;gap:8px;margin-top:36px"></div>
+  </div>
+
+  <div class="modal-overlay" id="itemModal">
+    <div class="modal" style="max-width:640px">
+      <div class="modal-header">
+        <h3 id="modalTitle">Item Details</h3>
+        <button class="modal-close" onclick="Modal.close('itemModal')">✕</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="contactModal">
+    <div class="modal" style="max-width:460px">
+      <div class="modal-header">
+        <h3>Send Message</h3>
+        <button class="modal-close" onclick="Modal.close('contactModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="color:var(--text-secondary);margin-bottom:20px;font-size:0.9rem">
+          Message to <strong id="contactName"></strong> about <strong id="contactItem"></strong>
+        </p>
+        <div class="form-group">
+          <label class="form-label">Your Message <span>*</span></label>
+          <textarea id="contactMessage" class="form-textarea" rows="4" maxlength="500" placeholder="Hi, I think this might be mine..."></textarea>
+        </div>
+        <div style="display:flex;gap:10px">
+          <button class="btn btn-secondary" onclick="Modal.close('contactModal')">Cancel</button>
+          <button class="btn btn-primary" id="sendMsgBtn" onclick="sendMessage()" style="flex:1">Send Message</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="matchesModal">
+    <div class="modal" style="max-width:560px">
+      <div class="modal-header">
+        <h3>🤖 Potential Matches</h3>
+        <button class="modal-close" onclick="Modal.close('matchesModal')">✕</button>
+      </div>
+      <div class="modal-body" id="matchesBody"></div>
+    </div>
+  </div>
+
+  <script src="../js/app.js"></script>
+  <script>
+    let currentPage = 1;
+    let contactItemId = null;
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('type')) document.getElementById('typeFilter').value = urlParams.get('type');
+
+    function resetFilters() {
+      document.getElementById('searchInput').value = '';
+      document.getElementById('typeFilter').value = '';
+      document.getElementById('categoryFilter').value = '';
+      loadItems(1);
+    }
+
+    async function loadItems(page = 1) {
+      currentPage = page;
+      const container = document.getElementById('itemsContainer');
+      container.innerHTML = '<div class="loader"><div class="spinner"></div></div>';
+      const params = new URLSearchParams({ page, limit: 12, sortBy: '-createdAt' });
+      const search = document.getElementById('searchInput').value.trim();
+      const type = document.getElementById('typeFilter').value;
+      const category = document.getElementById('categoryFilter').value;
+      if (search) params.set('search', search);
+      if (type) params.set('type', type);
+      if (category) params.set('category', category);
+      try {
+        const res = await api.get(`/items?${params}`);
+        container.innerHTML = '';
+        document.getElementById('resultsInfo').textContent = `Showing ${res.data.length} of ${res.pagination.total} items`;
+        if (!res.data.length) {
+          container.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">🔍</div><p>No items found.</p><button class="btn btn-secondary" style="margin-top:16px" onclick="resetFilters()">Clear Filters</button></div>`;
+          document.getElementById('pagination').innerHTML = '';
+          return;
+        }
+        res.data.forEach(item => container.appendChild(buildItemCard(item, showItemDetail)));
+        renderPagination(res.pagination);
+      } catch(e) {
+        container.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">⚠️</div><p>Cannot connect to server.</p></div>';
+      }
+    }
+
+    function renderPagination(p) {
+      const el = document.getElementById('pagination');
+      if (p.pages <= 1) { el.innerHTML = ''; return; }
+      let html = '';
+      if (p.page > 1) html += `<button class="btn btn-secondary btn-sm" onclick="loadItems(${p.page-1})">← Prev</button>`;
+      for (let i = 1; i <= p.pages; i++) {
+        if (i === p.page) html += `<button class="btn btn-primary btn-sm">${i}</button>`;
+        else html += `<button class="btn btn-secondary btn-sm" onclick="loadItems(${i})">${i}</button>`;
+      }
+      if (p.page < p.pages) html += `<button class="btn btn-secondary btn-sm" onclick="loadItems(${p.page+1})">Next →</button>`;
+      el.innerHTML = html;
+    }
+
+    function showItemDetail(item) {
+      const poster = item.postedBy || {};
+      const isLoggedIn = Auth.isLoggedIn();
+      const currentUser = Auth.getUser();
+      const isOwner = currentUser && poster._id === currentUser._id;
+      document.getElementById('modalTitle').textContent = item.title;
+      document.getElementById('modalBody').innerHTML = `
+        ${item.images && item.images.length ? `<div class="item-detail-images">${item.images.map(img => `<img src="${img}" alt="Item">`).join('')}</div>` : `<div style="font-size:4rem;text-align:center;padding:20px">${categoryIcon(item.category)}</div>`}
+        <div style="margin-bottom:16px">
+          <span class="badge badge-${item.type}" style="margin-right:8px">${item.type === 'lost' ? '🔴 Lost' : '🟢 Found'}</span>
+          <span class="badge" style="background:var(--bg-secondary);color:var(--text-secondary)">${item.category}</span>
+        </div>
+        <p style="color:var(--text-secondary);margin-bottom:20px">${item.description}</p>
+        <div class="detail-row"><span class="detail-label">📍 Location</span><span class="detail-val">${item.location}</span></div>
+        <div class="detail-row"><span class="detail-label">📅 Date</span><span class="detail-val">${formatDate(item.date || item.createdAt)}</span></div>
+        ${item.color ? `<div class="detail-row"><span class="detail-label">🎨 Color</span><span class="detail-val">${item.color}</span></div>` : ''}
+        ${item.brand ? `<div class="detail-row"><span class="detail-label">🏷️ Brand</span><span class="detail-val">${item.brand}</span></div>` : ''}
+        ${item.reward ? `<div class="detail-row"><span class="detail-label">🎁 Reward</span><span class="detail-val" style="color:var(--accent)">${item.reward}</span></div>` : ''}
+        <div class="detail-row"><span class="detail-label">👤 Posted by</span><span class="detail-val">${poster.name || 'Anonymous'}</span></div>
+        <div style="margin-top:20px;padding-top:20px;border-top:1px solid var(--border);display:flex;gap:10px;flex-wrap:wrap">
+          ${isLoggedIn && !isOwner && item.status === 'active' ? `<button class="btn btn-primary" onclick="openContact('${item._id}','${poster.name||'Poster'}','${item.title}')">💬 Contact ${item.type==='lost'?'Owner':'Finder'}</button>` : ''}
+          <button class="btn btn-secondary" onclick="loadMatches('${item._id}')">🤖 Find Matches</button>
+          ${isOwner && item.status === 'active' ? `<button class="btn btn-success btn-sm" onclick="markResolved('${item._id}')">✅ Mark Resolved</button>` : ''}
+          ${!isLoggedIn ? `<a href="login.html" class="btn btn-primary">Login to Contact</a>` : ''}
+        </div>`;
+      Modal.open('itemModal');
+    }
+
+    function openContact(itemId, posterName, itemTitle) {
+      contactItemId = itemId;
+      document.getElementById('contactName').textContent = posterName;
+      document.getElementById('contactItem').textContent = itemTitle;
+      document.getElementById('contactMessage').value = '';
+      Modal.close('itemModal');
+      Modal.open('contactModal');
+    }
+
+    async function sendMessage() {
+      if (!Auth.isLoggedIn()) return window.location.href = 'login.html';
+      const message = document.getElementById('contactMessage').value.trim();
+      if (!message) return Toast.error('Please write a message');
+      const btn = document.getElementById('sendMsgBtn');
+      btn.disabled = true; btn.textContent = 'Sending...';
+      try {
+        await api.post(`/items/${contactItemId}/contact`, { message });
+        Toast.success('Message sent!');
+        Modal.close('contactModal');
+      } catch(err) {
+        Toast.error(err.message);
+      } finally {
+        btn.disabled = false; btn.textContent = 'Send Message';
+      }
+    }
+
+    async function loadMatches(itemId) {
+      const body = document.getElementById('matchesBody');
+      body.innerHTML = '<div class="loader"><div class="spinner"></div></div>';
+      Modal.close('itemModal');
+      Modal.open('matchesModal');
+      try {
+        const res = await api.get(`/items/matches/${itemId}`);
+        if (!res.data.length) { body.innerHTML = '<div class="empty-state"><div class="empty-icon">🤷</div><p>No matches found yet.</p></div>'; return; }
+        body.innerHTML = `<p style="color:var(--text-muted);font-size:0.875rem;margin-bottom:16px">Found ${res.data.length} potential match(es):</p>`;
+        res.data.forEach(match => {
+          const div = document.createElement('div');
+          div.className = 'match-card';
+          div.innerHTML = `
+            <div style="display:flex;justify-content:space-between;gap:12px">
+              <div style="flex:1">
+                <div style="display:flex;gap:8px;margin-bottom:8px">
+                  <span class="badge badge-${match.type}">${match.type === 'lost' ? '🔴 Lost' : '🟢 Found'}</span>
+                  ${match.matchScore ? `<span class="match-score">${match.matchScore}% match</span>` : ''}
+                </div>
+                <div style="font-weight:600;margin-bottom:4px">${match.title}</div>
+                <div style="font-size:0.85rem;color:var(--text-secondary)">${match.description.slice(0,100)}...</div>
+                <div style="font-size:0.8rem;color:var(--text-muted);margin-top:6px">📍 ${match.location}</div>
+              </div>
+              ${match.images && match.images.length ? `<img src="${match.images[0]}" style="width:60px;height:60px;object-fit:cover;border-radius:8px;border:1px solid var(--border)">` : ''}
+            </div>`;
+          div.onclick = () => { Modal.close('matchesModal'); showItemDetail(match); };
+          body.appendChild(div);
+        });
+      } catch(e) { body.innerHTML = '<div class="empty-state"><div class="empty-icon">⚠️</div><p>Error loading matches</p></div>'; }
+    }
+
+    async function markResolved(itemId) {
+      if (!confirm('Mark this item as resolved?')) return;
+      try {
+        await api.patch(`/items/${itemId}/status`, { status: 'resolved' });
+        Toast.success('Item marked as resolved!');
+        Modal.close('itemModal');
+        loadItems(currentPage);
+      } catch(e) { Toast.error(e.message); }
+    }
+
+    document.getElementById('searchInput').addEventListener('keydown', e => { if (e.key === 'Enter') loadItems(1); });
+    ['typeFilter','categoryFilter'].forEach(id => document.getElementById(id).addEventListener('change', () => loadItems(1)));
+    loadItems(1);
+  </script>
+</body>
+</html>
